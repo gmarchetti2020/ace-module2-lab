@@ -13,11 +13,56 @@ import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 
+function isSafeInput (input: string): boolean {
+  try {
+    JSON.parse(input)
+    return true
+  } catch (e) {
+    const normalized = input.toLowerCase()
+
+    if (input.includes('\\') || input.includes('[') || input.includes(']')) {
+      return false
+    }
+
+    const blockedSubstrings = [
+      'constructor',
+      'proto',
+      'this',
+      'process',
+      'module',
+      'require',
+      'global',
+      'exec',
+      'spawn',
+      'fork',
+      'child_process',
+      'eval',
+      'reflect',
+      'proxy'
+    ]
+
+    for (const sub of blockedSubstrings) {
+      if (normalized.includes(sub)) {
+        return false
+      }
+    }
+
+    if (input.includes('Function')) {
+      return false
+    }
+
+    return true
+  }
+}
+
 export function b2bOrder () {
   return ({ body }: Request, res: Response, next: NextFunction) => {
     if (utils.isChallengeEnabled(challenges.rceChallenge) || utils.isChallengeEnabled(challenges.rceOccupyChallenge)) {
-      const orderLinesData = body.orderLinesData || ''
+      const orderLinesData = typeof body.orderLinesData === 'string' ? body.orderLinesData : JSON.stringify(body.orderLinesData || '')
       try {
+        if (!isSafeInput(orderLinesData)) {
+          throw new Error('Unsafe code execution attempt blocked')
+        }
         const sandbox = { safeEval, orderLinesData }
         vm.createContext(sandbox)
         vm.runInContext('safeEval(orderLinesData)', sandbox, { timeout: 2000 })
